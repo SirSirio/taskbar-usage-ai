@@ -81,7 +81,7 @@ namespace TaskbarUsage
         void Redraw()
         {
             List<AccountView> accounts = Accounts();
-            bool placed = host.Place(WidgetView.WidthFor(accounts.Count, Fit.Full, settings.Compact), WidgetView.WidthFor(accounts.Count, Fit.Compact, settings.Compact), settings.ByClock);
+            bool placed = host.Place(WidgetView.WidthFor(accounts.Count, Fit.Full, settings), WidgetView.WidthFor(accounts.Count, Fit.Compact, settings), settings.ByClock);
             if (placed && host.Fit != Fit.Hidden)
             {
                 string look = Look(accounts);
@@ -99,7 +99,7 @@ namespace TaskbarUsage
         {
             var s = new System.Text.StringBuilder();
             s.Append(host.Handle).Append(host.Fit).Append(host.Hover).Append(host.Scale).Append(host.Bounds.Left).Append(',').Append(host.Bounds.Right).Append(theme.Light);
-            s.Append(settings.ShowLeft).Append(settings.ShowTime).Append(settings.ShowMark).Append(settings.Colors).Append(settings.Compact);
+            s.Append(settings.ShowLeft).Append(settings.ShowTime).Append(settings.ShowMark).Append(settings.Colors).Append(settings.Compact).Append(settings.Bigger);
             foreach (AccountView a in accounts)
                 foreach (Pace p in new[] { a.FiveHour, a.Weekly })
                     s.Append(a.Name).Append(a.Stale).Append(p == null ? "-" : p.Used + "/" + p.Level + "/" + Math.Round(p.Elapsed ?? -1) + "/" + (p.Left == null ? "" : Format.Short(p.Left.Value)));

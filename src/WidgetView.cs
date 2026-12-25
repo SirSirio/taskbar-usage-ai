@@ -48,17 +48,24 @@ namespace TaskbarUsage
     {
         static readonly FontFamily Font = new FontFamily("Segoe UI Variable Text, Segoe UI");
 
-        public static FormattedText Text(string s, double size, FontWeight weight, Brush brush)
+        public static FormattedText Text(string s, double size, FontWeight weight, Brush brush, double scale)
         {
             return new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                new Typeface(Font, FontStyles.Normal, weight, FontStretches.Normal), size, brush, 1.5);
+                new Typeface(Font, FontStyles.Normal, weight, FontStretches.Normal), size, brush, scale);
+        }
+
+        /// <summary>Draws text with its start and baseline on whole pixels.</summary>
+        public static void TextAt(DrawingContext dc, FormattedText text, double x, double baseline, double scale)
+        {
+            dc.DrawText(text, new Point(Snap(x, scale), Snap(baseline, scale) - text.Baseline));
         }
 
         /// <param name="over">How far the mark reaches past the bar, above and below.</param>
         /// <param name="scale">Pixels per unit, to keep edges sharp.</param>
         public static void Bar(DrawingContext dc, Rect r, Pace p, Settings s, Theme t, double over, double scale)
         {
-            r = new Rect(r.X, Snap(r.Y, scale), r.Width, Snap(r.Height, scale));
+            r = new Rect(new Point(Snap(r.X, scale), Snap(r.Y, scale)), new Size(Snap(r.Width, scale), Snap(r.Height, scale)));
+            over = Snap(over, scale);
             double radius = r.Height / 2;
             dc.DrawRoundedRectangle(t.Track, null, r, radius, radius);
             if (p == null) return;
@@ -72,13 +79,14 @@ namespace TaskbarUsage
             if (s.ShowMark && p.Elapsed != null)
             {
                 double at = (s.ShowLeft ? 100 - p.Elapsed.Value : p.Elapsed.Value) / 100 * r.Width;
-                double x = Snap(r.X + Math.Max(1, Math.Min(r.Width - 1, at)) - 1, scale) + 1;
-                dc.DrawRoundedRectangle(t.MarkRing, null, new Rect(x - 2.5, r.Y - over, 5, r.Height + 2 * over), 2, 2);
-                dc.DrawRoundedRectangle(t.Mark, null, new Rect(x - 1, r.Y - over, 2, r.Height + 2 * over), 1, 1);
+                double wide = Snap(2, scale), ring = Snap(1.5, scale);
+                double x = Snap(r.X + Math.Max(0, Math.Min(r.Width - wide, at - wide / 2)), scale);
+                dc.DrawRoundedRectangle(t.MarkRing, null, new Rect(x - ring, r.Y - over, wide + 2 * ring, r.Height + 2 * over), 2, 2);
+                dc.DrawRoundedRectangle(t.Mark, null, new Rect(x, r.Y - over, wide, r.Height + 2 * over), 1, 1);
             }
         }
 
-        static double Snap(double v, double scale) { return Math.Round(v * scale) / scale; }
+        public static double Snap(double v, double scale) { return Math.Round(v * scale, MidpointRounding.AwayFromZero) / scale; }
 
         public static string Percent(Pace p, Settings s)
         {
@@ -110,34 +118,41 @@ namespace TaskbarUsage
             return f == Fit.Full ? 68 : 38;
         }
 
-        public static double WidthFor(int accounts, Fit f, bool small)
+        /// <summary>The compact layout has two rows, so the taskbar leaves it less room to grow.</summary>
+        static double Zoom(Settings s) { return !s.Bigger ? 1 : s.Compact ? 1.15 : 1.25; }
+
+        public static double WidthFor(int accounts, Fit f, Settings settings)
         {
             if (accounts == 0) return 0;
+            bool small = settings.Compact;
             double cell = Cell(f, small);
-            return 2 * Pad + (small
+            return Zoom(settings) * (2 * Pad + (small
                 ? accounts * (NameW + SmallNameGap + cell) + (accounts - 1) * SmallSep
-                : accounts * (NameW + NameGap + 2 * cell + CellGap) + (accounts - 1) * Sep);
+                : accounts * (NameW + NameGap + 2 * cell + CellGap) + (accounts - 1) * Sep));
         }
 
         /// <summary>The widget as an image, at exact taskbar pixels.</summary>
         public static BitmapSource Render(List<AccountView> accounts, Settings settings, Theme theme, Fit fit, bool hover, double scale, int pixelWidth, int pixelHeight)
         {
+            scale *= Zoom(settings);
+            double width = pixelWidth / scale, height = pixelHeight / scale;
             var visual = new DrawingVisual();
             using (DrawingContext dc = visual.RenderOpen())
             {
-                dc.PushTransform(new TranslateTransform(0, (pixelHeight / scale - H) / 2));
-                Paint(dc, accounts, settings, theme, fit, hover, pixelWidth / scale, scale);
+                // Nearly transparent fill, so the whole area takes clicks.
+                dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(2, 128, 128, 128)), null, new Rect(0, 0, width, height));
+                if (hover) dc.DrawRoundedRectangle(theme.Hover, null, new Rect(0, 4, width, height - 8), 4, 4);
+                double up = settings.Bigger && settings.Compact ? 1.2 : 0; // the two rows sit a little low
+                dc.PushTransform(new TranslateTransform(0, Draw.Snap((height - H) / 2 - up, scale)));
+                Paint(dc, accounts, settings, theme, fit, scale);
             }
             var image = new RenderTargetBitmap(pixelWidth, pixelHeight, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
             image.Render(visual);
             return image;
         }
 
-        static void Paint(DrawingContext dc, List<AccountView> accounts, Settings settings, Theme theme, Fit fit, bool hover, double width, double scale)
+        static void Paint(DrawingContext dc, List<AccountView> accounts, Settings settings, Theme theme, Fit fit, double scale)
         {
-            // Nearly transparent fill, so the whole area takes clicks.
-            dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(2, 128, 128, 128)), null, new Rect(0, 0, width, H));
-            if (hover) dc.DrawRoundedRectangle(theme.Hover, null, new Rect(0, 4, width, H - 8), 4, 4);
 
             bool small = settings.Compact;
             double x = Pad, cell = Cell(fit, small), sep = small ? SmallSep : Sep;
@@ -146,10 +161,10 @@ namespace TaskbarUsage
                 AccountView a = accounts[i];
                 if (i > 0)
                 {
-                    dc.DrawRectangle(theme.Line, null, new Rect(x + sep / 2 - 0.5, small ? 8 : 12, 1, small ? 32 : 24));
+                    dc.DrawRectangle(theme.Line, null, new Rect(Draw.Snap(x + sep / 2 - 0.5, scale), Draw.Snap(small ? 8 : 12, scale), Draw.Snap(1, scale), Draw.Snap(small ? 32 : 24, scale)));
                     x += sep;
                 }
-                FormattedText name = Draw.Text(a.Name, 10.5, FontWeights.SemiBold, a.IsClaude ? theme.Claude : theme.Codex);
+                FormattedText name = Draw.Text(a.Name, 10.5, FontWeights.SemiBold, a.IsClaude ? theme.Claude : theme.Codex, scale);
                 dc.PushTransform(new RotateTransform(-90, x + NameW / 2, H / 2));
                 dc.DrawText(name, new Point(x + NameW / 2 - name.Width / 2, H / 2 - name.Height / 2));
                 dc.Pop();
@@ -159,7 +174,7 @@ namespace TaskbarUsage
                 if (small)
                 {
                     DrawCell(dc, x, cell, a.FiveHour, settings, theme, fit, scale, 11.5, 10, 14, 17.4, 3.4, 2);
-                    DrawCell(dc, x, cell, a.Weekly, settings, theme, fit, scale, 11.5, 10, 35.5, 39, 3.4, 2);
+                    DrawCell(dc, x, cell, a.Weekly, settings, theme, fit, scale, 11.5, 10, 35.6, 39, 3.4, 2);
                 }
                 else
                 {
@@ -176,12 +191,14 @@ namespace TaskbarUsage
             double percentSize, double timeSize, double baseline, double barTop, double barHeight, double markOver)
         {
             Brush ink = p != null && settings.Colors && p.Level != Level.Green ? theme.ForLevel(p.Level) : theme.Ink;
-            FormattedText percent = Draw.Text(Draw.Percent(p, settings), percentSize, FontWeights.SemiBold, ink);
-            dc.DrawText(percent, new Point(x, baseline - percent.Baseline));
+            // Measured from the bar, so both rows keep the same gap at every scale.
+            baseline = Draw.Snap(barTop, scale) - Draw.Snap(barTop - baseline, scale);
+            FormattedText percent = Draw.Text(Draw.Percent(p, settings), percentSize, FontWeights.SemiBold, ink, scale);
+            Draw.TextAt(dc, percent, x, baseline, scale);
             if (fit == Fit.Full && settings.ShowTime && p != null && p.Left != null)
             {
-                FormattedText left = Draw.Text(Format.Short(p.Left.Value), timeSize, FontWeights.Normal, theme.Ink2);
-                dc.DrawText(left, new Point(x + w - left.Width, baseline - left.Baseline));
+                FormattedText left = Draw.Text(Format.Short(p.Left.Value), timeSize, FontWeights.Normal, theme.Ink2, scale);
+                Draw.TextAt(dc, left, x + w - left.Width - 0.5 / scale, baseline, scale); // rounded down, to end with the bar
             }
             Draw.Bar(dc, new Rect(x, barTop, w, barHeight), p, settings, theme, markOver, scale);
         }

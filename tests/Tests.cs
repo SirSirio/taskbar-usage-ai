@@ -134,7 +134,10 @@ namespace TaskbarUsage
             // Drawing at every common screen scaling
             foreach (double scale in new[] { 1, 1.25, 1.5, 1.75, 2, 3 })
                 foreach (bool compact in new[] { true, false })
-                    Eq("draws at " + scale, true, Draws(scale, compact));
+                    foreach (bool bigger in new[] { false, true })
+                        Eq("draws at " + scale + (compact ? " compact" : " wide") + (bigger ? " bigger" : ""), true, Draws(scale, compact, bigger));
+            foreach (double scale in new[] { 1, 1.25, 1.4375, 1.5, 1.75, 2 })
+                Eq("text stands on a whole pixel at " + scale, true, TextIsSharp(scale));
 
             // Double-click
             ClickPair k = new ClickPair(500);
@@ -152,6 +155,7 @@ namespace TaskbarUsage
             Eq("saved 2", true, Settings.Load(file).ShowLeft);
             File.WriteAllText(file, "{\"ShowMark\":false}");
             Eq("older settings file gets the compact layout", true, Settings.Load(file).Compact);
+            Eq("older settings file keeps the normal size", false, Settings.Load(file).Bigger);
             Eq("older settings file keeps its choices", false, Settings.Load(file).ShowMark);
             File.WriteAllText(file, "{broken");
             Eq("broken file gives defaults", true, Settings.Load(file).ShowMark);
@@ -161,11 +165,12 @@ namespace TaskbarUsage
 
         static Gap.Item I(string id, string cls, double left, double right) { return new Gap.Item { Id = id, Class = cls, Left = left, Right = right }; }
 
-        static bool Draws(double scale, bool compact)
+        static bool Draws(double scale, bool compact, bool bigger)
         {
             var a = new System.Collections.Generic.List<AccountView> { new AccountView { Name = "Claude", IsClaude = true, FiveHour = P(60, 2.5, H5), Weekly = P(20, 60, D7) } };
-            int w = (int)Math.Ceiling(WidgetView.WidthFor(1, Fit.Full, compact) * scale), h = (int)(48 * scale);
-            var image = WidgetView.Render(a, new Settings { Compact = compact }, new Theme(false), Fit.Full, false, scale, w, h);
+            var look = new Settings { Compact = compact, Bigger = bigger };
+            int w = (int)Math.Ceiling(WidgetView.WidthFor(1, Fit.Full, look) * scale), h = (int)(48 * scale);
+            var image = WidgetView.Render(a, look, new Theme(false), Fit.Full, false, scale, w, h);
             var px = new byte[w * h * 4];
             image.CopyPixels(px, w * 4, 0);
             int solid = 0, edge = 0;
@@ -176,6 +181,20 @@ namespace TaskbarUsage
                 if (px[i + 3] > 200 && (y == 0 || y == h - 1)) edge++;
             }
             return image.PixelWidth == w && solid > 200 * scale * scale && edge == 0; // something drawn, nothing cut off
+        }
+
+        /// <summary>The flat foot of a 1 ends exactly at the baseline: strong row above it, nothing below.</summary>
+        static bool TextIsSharp(double scale)
+        {
+            var v = new System.Windows.Media.DrawingVisual();
+            using (var dc = v.RenderOpen()) Draw.TextAt(dc, Draw.Text("1", 11.5, System.Windows.FontWeights.SemiBold, System.Windows.Media.Brushes.White, scale), 2.3, 14.2, scale);
+            var image = new System.Windows.Media.Imaging.RenderTargetBitmap(40, 60, 96 * scale, 96 * scale, System.Windows.Media.PixelFormats.Pbgra32);
+            image.Render(v);
+            var px = new byte[40 * 60 * 4];
+            image.CopyPixels(px, 160, 0);
+            int foot = (int)Math.Round(14.2 * scale), above = 0, below = 0;
+            for (int x = 0; x < 40; x++) { above = Math.Max(above, px[(foot - 1) * 160 + x * 4 + 3]); below = Math.Max(below, px[foot * 160 + x * 4 + 3]); }
+            return above > 200 && below < 30;
         }
 
         static string Ms(DateTime utc) { return ((long)(utc - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds).ToString(); }

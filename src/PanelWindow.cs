@@ -13,8 +13,12 @@ namespace TaskbarUsage
     sealed class BarElement : FrameworkElement
     {
         readonly Pace pace; readonly Settings settings; readonly Theme theme;
-        public BarElement(Pace p, Settings s, Theme t) { pace = p; settings = s; theme = t; Height = 13; }
-        protected override void OnRender(DrawingContext dc) { Draw.Bar(dc, new Rect(0, 3, ActualWidth, 7), pace, settings, theme, 3, 1); }
+        public BarElement(Pace p, Settings s, Theme t) { pace = p; settings = s; theme = t; Height = 13 * s.PanelZoom; }
+        protected override void OnRender(DrawingContext dc)
+        {
+            double z = settings.PanelZoom;
+            Draw.Bar(dc, new Rect(0, 3 * z, ActualWidth, 7 * z), pace, settings, theme, 3 * z, VisualTreeHelper.GetDpi(this).DpiScaleX);
+        }
     }
 
     /// <summary>The panel that opens on click: forecast in words, and settings.</summary>
@@ -22,15 +26,16 @@ namespace TaskbarUsage
     {
         const double PanelWidth = 340, Shadow = 14;
         readonly StackPanel accountsPanel = new StackPanel(), settingsPanel = new StackPanel();
-        readonly Border card;
+        readonly Border card, shadow;
         readonly Button settingsLink;
+        readonly List<Button> links = new List<Button>();
         readonly Settings settings;
         readonly Action changed, refresh, quit;
         readonly Func<bool> getStartup;
         readonly Action<bool> setStartup;
         Theme theme;
         ControlTemplate switchTemplate;
-        double left, bottom;
+        double left, bottom, zoom;
 
         public PanelWindow(Settings s, Action changed, Action refresh, Action quit, Func<bool> getStartup, Action<bool> setStartup)
         {
@@ -39,9 +44,10 @@ namespace TaskbarUsage
             Title = "Taskbar Usage AI";
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true;
             AllowsTransparency = true; Background = Brushes.Transparent;
-            Width = PanelWidth + 2 * Shadow; SizeToContent = SizeToContent.Height;
-            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"); FontSize = 13;
-            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
+            SizeToContent = SizeToContent.Height;
+            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
+            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+            UseLayoutRounding = true;
 
             settingsLink = Link("Settings", ToggleSettings);
             var footer = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
@@ -58,10 +64,17 @@ namespace TaskbarUsage
             card = new Border
             {
                 Margin = new Thickness(Shadow), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
-                Padding = new Thickness(16, 14, 16, 14), Child = stack,
+                Padding = new Thickness(16, 14, 16, 14), Child = stack
+            };
+            // Behind the card, not on it: an effect redraws everything inside it as a softer image.
+            shadow = new Border
+            {
+                Margin = card.Margin, CornerRadius = card.CornerRadius,
                 Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 2, Opacity = 0.35 }
             };
-            Content = card;
+            var layers = new Grid();
+            layers.Children.Add(shadow); layers.Children.Add(card);
+            Content = layers;
             KeyDown += delegate(object o, KeyEventArgs e) { if (e.Key == Key.Escape) Hide(); };
             SizeChanged += delegate { Reposition(); };
             Closing += delegate(object o, System.ComponentModel.CancelEventArgs e) { e.Cancel = !Application.Current.Dispatcher.HasShutdownStarted; Hide(); };
@@ -77,7 +90,11 @@ namespace TaskbarUsage
             Show(); Activate(); Reposition();
         }
 
-        void Reposition() { Left = left; Top = bottom - ActualHeight; }
+        void Reposition()
+        {
+            double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+            Left = Draw.Snap(left, scale); Top = Draw.Snap(bottom - ActualHeight, scale);
+        }
 
         void ToggleSettings()
         {
@@ -88,10 +105,13 @@ namespace TaskbarUsage
 
         public void Update(List<AccountView> accounts, string note, Theme t)
         {
-            if (theme != t)
+            if (theme != t || zoom != settings.PanelZoom)
             {
-                theme = t;
-                card.Background = t.Panel; card.BorderBrush = t.Border; Foreground = t.Ink;
+                theme = t; zoom = settings.PanelZoom;
+                // Larger letters rather than a stretched panel, so they stay sharp.
+                Width = PanelWidth * zoom + 2 * Shadow;
+                foreach (Button link in links) link.FontSize = 12.5 * zoom;
+                card.Background = shadow.Background = t.Panel; card.BorderBrush = t.Border; Foreground = t.Ink;
                 switchTemplate = null;
                 BuildSettings();
             }
@@ -160,6 +180,7 @@ namespace TaskbarUsage
             AddSwitch("Show Codex", settings.ShowCodex, v => settings.ShowCodex = v);
             AddSwitch("Show what's left instead of used", settings.ShowLeft, v => settings.ShowLeft = v);
             AddSwitch("Compact layout", settings.Compact, v => settings.Compact = v);
+            AddSwitch("Bigger size", settings.Bigger, v => settings.Bigger = v);
             AddSwitch("Time until reset", settings.ShowTime, v => settings.ShowTime = v);
             AddSwitch("\"Should be here\" mark", settings.ShowMark, v => settings.ShowMark = v);
             AddSwitch("Green, yellow and red", settings.Colors, v => settings.Colors = v);
@@ -186,7 +207,7 @@ namespace TaskbarUsage
             string on = theme.ForLevel(Level.Green).ToString(), off = theme.Ink2.ToString(), focus = theme.Ink.ToString();
             return (ControlTemplate)XamlReader.Parse(
                 "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ToggleButton'>" +
-                "<DockPanel Background='Transparent' Height='26'>" +
+                "<DockPanel Background='Transparent' Height='" + (zoom > 1 ? 31 : 26) + "'>" +
                 "<Border x:Name='track' DockPanel.Dock='Right' Width='36' Height='18' CornerRadius='9' BorderThickness='1' BorderBrush='" + off + "' Background='Transparent' VerticalAlignment='Center'>" +
                 "<Ellipse x:Name='knob' Width='10' Height='10' Fill='" + off + "' HorizontalAlignment='Left' Margin='3,0'/></Border>" +
                 "<ContentPresenter VerticalAlignment='Center'/></DockPanel>" +
@@ -197,16 +218,17 @@ namespace TaskbarUsage
                 "</ControlTemplate.Triggers></ControlTemplate>");
         }
 
-        static TextBlock Text(string s, double size, Brush brush)
+        TextBlock Text(string s, double size, Brush brush)
         {
-            return new TextBlock { Text = s, FontSize = size, Foreground = brush, TextWrapping = TextWrapping.Wrap };
+            return new TextBlock { Text = s, FontSize = size * zoom, Foreground = brush, TextWrapping = TextWrapping.Wrap };
         }
 
-        static Button Link(string s, Action click)
+        Button Link(string s, Action click)
         {
-            var b = new Button { Content = s, FontSize = 12.5, Cursor = Cursors.Hand, Template = LinkTemplate };
+            var b = new Button { Content = s, Cursor = Cursors.Hand, Template = LinkTemplate };
             b.SetBinding(ForegroundProperty, new System.Windows.Data.Binding("Foreground") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Window), 1) });
             b.Click += delegate { click(); };
+            links.Add(b);
             return b;
         }
 

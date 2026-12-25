@@ -37,7 +37,7 @@ The widget appears in about 10 seconds. You don't need administrator rights or a
 
 Open the panel and choose **Settings**.
 
-<img src="docs/images/settings.png" width="340" alt="Settings: show Claude, show Codex, show what's left instead of used, compact layout, time until reset, mark, colours, position and start with Windows.">
+<img src="docs/images/settings.png" width="340" alt="Settings in four groups. Accounts: show Claude, show Codex. Display: what's left instead of used, time until reset, mark, colours. Taskbar: compact layout, sit next to the clock. Startup: start with Windows.">
 
 | Option | Looks like |
 |---|---|
@@ -61,6 +61,6 @@ When the taskbar gets full, the widget drops the times, then turns into a tray i
 - **Memory:** about 130 MB, because it runs inside PowerShell.
 - **Uninstall** it from Windows Settings > Apps > Installed apps.
 
-It's new: so far it has been used on one PC, at 150% display scaling. Other sizes are only covered by automatic drawing tests. If something looks wrong on yours, please [open an issue](https://github.com/SirSirio/taskbar-usage-ai/issues).
+It's new: so far it has been used on two PCs, at 125% and 150% display scaling. Other sizes are only covered by automatic drawing tests. If something looks wrong on yours, please [open an issue](https://github.com/SirSirio/taskbar-usage-ai/issues).
 
 [How it works](docs/how-it-works.md) · [MIT licence](LICENSE) · Inspired by [TaskbarQuota](https://github.com/zioder/TaskbarQuota), which supports many more services

@@ -118,23 +118,18 @@ namespace TaskbarUsage
             return f == Fit.Full ? 68 : 38;
         }
 
-        /// <summary>The compact layout has two rows, so the taskbar leaves it less room to grow.</summary>
-        static double Zoom(Settings s) { return !s.Bigger ? 1 : s.Compact ? 1.15 : 1.25; }
-
-        public static double WidthFor(int accounts, Fit f, Settings settings)
+        public static double WidthFor(int accounts, Fit f, bool small)
         {
             if (accounts == 0) return 0;
-            bool small = settings.Compact;
             double cell = Cell(f, small);
-            return Zoom(settings) * (2 * Pad + (small
+            return 2 * Pad + (small
                 ? accounts * (NameW + SmallNameGap + cell) + (accounts - 1) * SmallSep
-                : accounts * (NameW + NameGap + 2 * cell + CellGap) + (accounts - 1) * Sep));
+                : accounts * (NameW + NameGap + 2 * cell + CellGap) + (accounts - 1) * Sep);
         }
 
         /// <summary>The widget as an image, at exact taskbar pixels.</summary>
         public static BitmapSource Render(List<AccountView> accounts, Settings settings, Theme theme, Fit fit, bool hover, double scale, int pixelWidth, int pixelHeight)
         {
-            scale *= Zoom(settings);
             double width = pixelWidth / scale, height = pixelHeight / scale;
             var visual = new DrawingVisual();
             using (DrawingContext dc = visual.RenderOpen())
@@ -142,8 +137,7 @@ namespace TaskbarUsage
                 // Nearly transparent fill, so the whole area takes clicks.
                 dc.DrawRectangle(new SolidColorBrush(Color.FromArgb(2, 128, 128, 128)), null, new Rect(0, 0, width, height));
                 if (hover) dc.DrawRoundedRectangle(theme.Hover, null, new Rect(0, 4, width, height - 8), 4, 4);
-                double up = settings.Bigger && settings.Compact ? 1.2 : 0; // the two rows sit a little low
-                dc.PushTransform(new TranslateTransform(0, Draw.Snap((height - H) / 2 - up, scale)));
+                dc.PushTransform(new TranslateTransform(0, Draw.Snap((height - H) / 2, scale)));
                 Paint(dc, accounts, settings, theme, fit, scale);
             }
             var image = new RenderTargetBitmap(pixelWidth, pixelHeight, 96 * scale, 96 * scale, PixelFormats.Pbgra32);

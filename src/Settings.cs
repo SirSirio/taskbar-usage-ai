@@ -15,12 +15,8 @@ namespace TaskbarUsage
         public bool Colors { get; set; }
         /// <summary>5h above weekly in small cells, about half as wide.</summary>
         public bool Compact { get; set; }
-        /// <summary>Larger widget and panel.</summary>
-        public bool Bigger { get; set; }
         /// <summary>Sit by the clock; otherwise right after the app icons.</summary>
         public bool ByClock { get; set; }
-
-        internal double PanelZoom { get { return Bigger ? 1.2 : 1; } }
 
         public Settings()
         {

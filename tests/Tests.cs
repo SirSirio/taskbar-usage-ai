@@ -134,10 +134,18 @@ namespace TaskbarUsage
             // Drawing at every common screen scaling
             foreach (double scale in new[] { 1, 1.25, 1.5, 1.75, 2, 3 })
                 foreach (bool compact in new[] { true, false })
-                    foreach (bool bigger in new[] { false, true })
-                        Eq("draws at " + scale + (compact ? " compact" : " wide") + (bigger ? " bigger" : ""), true, Draws(scale, compact, bigger));
-            foreach (double scale in new[] { 1, 1.25, 1.4375, 1.5, 1.75, 2 })
+                    Eq("draws at " + scale + (compact ? " compact" : " wide"), true, Draws(scale, compact));
+            foreach (double scale in new[] { 1, 1.25, 1.5, 1.75, 2 })
                 Eq("text stands on a whole pixel at " + scale, true, TextIsSharp(scale));
+
+            // The panel, closed and with its settings open
+            foreach (double scale in new[] { 1, 1.25, 1.5, 1.75, 2 })
+                foreach (bool open in new[] { false, true })
+                {
+                    double height;
+                    Eq("no letters cut off at " + scale + (open ? " in settings" : ""), "", CutOff(scale, open, out height));
+                    Eq("fits a small screen at " + scale + (open ? " in settings" : ""), true, height < 550);
+                }
 
             // Double-click
             ClickPair k = new ClickPair(500);
@@ -155,7 +163,8 @@ namespace TaskbarUsage
             Eq("saved 2", true, Settings.Load(file).ShowLeft);
             File.WriteAllText(file, "{\"ShowMark\":false}");
             Eq("older settings file gets the compact layout", true, Settings.Load(file).Compact);
-            Eq("older settings file keeps the normal size", false, Settings.Load(file).Bigger);
+            File.WriteAllText(file, "{\"ShowMark\":false,\"Bigger\":true}");
+            Eq("a setting that no longer exists is ignored", false, Settings.Load(file).ShowMark);
             Eq("older settings file keeps its choices", false, Settings.Load(file).ShowMark);
             File.WriteAllText(file, "{broken");
             Eq("broken file gives defaults", true, Settings.Load(file).ShowMark);
@@ -165,12 +174,11 @@ namespace TaskbarUsage
 
         static Gap.Item I(string id, string cls, double left, double right) { return new Gap.Item { Id = id, Class = cls, Left = left, Right = right }; }
 
-        static bool Draws(double scale, bool compact, bool bigger)
+        static bool Draws(double scale, bool compact)
         {
             var a = new System.Collections.Generic.List<AccountView> { new AccountView { Name = "Claude", IsClaude = true, FiveHour = P(60, 2.5, H5), Weekly = P(20, 60, D7) } };
-            var look = new Settings { Compact = compact, Bigger = bigger };
-            int w = (int)Math.Ceiling(WidgetView.WidthFor(1, Fit.Full, look) * scale), h = (int)(48 * scale);
-            var image = WidgetView.Render(a, look, new Theme(false), Fit.Full, false, scale, w, h);
+            int w = (int)Math.Ceiling(WidgetView.WidthFor(1, Fit.Full, compact) * scale), h = (int)(48 * scale);
+            var image = WidgetView.Render(a, new Settings { Compact = compact }, new Theme(false), Fit.Full, false, scale, w, h);
             var px = new byte[w * h * 4];
             image.CopyPixels(px, w * 4, 0);
             int solid = 0, edge = 0;
@@ -195,6 +203,43 @@ namespace TaskbarUsage
             int foot = (int)Math.Round(14.2 * scale), above = 0, below = 0;
             for (int x = 0; x < 40; x++) { above = Math.Max(above, px[(foot - 1) * 160 + x * 4 + 3]); below = Math.Max(below, px[foot * 160 + x * 4 + 3]); }
             return above > 200 && below < 30;
+        }
+
+        static PanelWindow Panel()
+        {
+            var a = new System.Collections.Generic.List<AccountView>();
+            foreach (bool claude in new[] { true, false })
+                a.Add(new AccountView { Name = claude ? "Claude" : "Codex", IsClaude = claude, UpdatedUtc = Now, FiveHour = P(60, 2.5, H5), Weekly = P(20, 60, D7) });
+            var p = new PanelWindow(new Settings(), delegate { }, delegate { }, delegate { }, () => false, b => { });
+            p.Update(a, null, new Theme(false));
+            return p;
+        }
+
+        /// <summary>The texts that get less room than they need.</summary>
+        static string CutOff(double scale, bool settingsOpen, out double height)
+        {
+            PanelWindow p = Panel();
+            if (settingsOpen) p.ToggleSettings();
+            var content = (System.Windows.FrameworkElement)p.Content;
+            p.Content = null;
+            var host = new System.Windows.Controls.Border { Child = content, Width = p.Width, UseLayoutRounding = true };
+            System.Windows.Media.TextOptions.SetTextFormattingMode(host, System.Windows.Media.TextOptions.GetTextFormattingMode(p));
+            System.Windows.Controls.TextBlock.SetFontFamily(host, p.FontFamily);
+            System.Windows.Media.VisualTreeHelper.SetRootDpi(host, new System.Windows.DpiScale(scale, scale));
+            host.Measure(new System.Windows.Size(p.Width, 3000));
+            host.Arrange(new System.Windows.Rect(host.DesiredSize));
+            host.UpdateLayout();
+            height = host.ActualHeight;
+            var cut = new System.Collections.Generic.List<string>();
+            FindCut(host, cut);
+            return string.Join(", ", cut);
+        }
+
+        static void FindCut(System.Windows.DependencyObject o, System.Collections.Generic.List<string> cut)
+        {
+            var text = o as System.Windows.Controls.TextBlock;
+            if (text != null && System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(text) != null) cut.Add(text.Text);
+            for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(o); i++) FindCut(System.Windows.Media.VisualTreeHelper.GetChild(o, i), cut);
         }
 
         static string Ms(DateTime utc) { return ((long)(utc - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds).ToString(); }

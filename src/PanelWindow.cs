@@ -45,7 +45,7 @@ namespace TaskbarUsage
             UseLayoutRounding = true;
 
             settingsLink = Link("Settings", ToggleSettings);
-            var footer = new DockPanel { Margin = new Thickness(0, 14, 0, 0) };
+            var footer = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 14, 0, 0) };
             Button quitLink = Link("Quit", quit), refreshLink = Link("Refresh", refresh);
             DockPanel.SetDock(quitLink, Dock.Right);
             footer.Children.Add(quitLink);
@@ -200,7 +200,7 @@ namespace TaskbarUsage
             if (switchTemplate == null) switchTemplate = MakeSwitch();
             var sw = new ToggleButton
             {
-                IsChecked = on, Template = switchTemplate, Content = Text(label, 13, theme.Ink),
+                IsChecked = on, Template = switchTemplate, FocusVisualStyle = null, Content = Text(label, 13, theme.Ink),
                 Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Stretch
             };
             System.Windows.Automation.AutomationProperties.SetName(sw, label);
@@ -234,7 +234,7 @@ namespace TaskbarUsage
         static Button Link(string s, Action click)
         {
             var text = new TextBlock { FontSize = 12.5, Padding = new Thickness(0, 0, 0, 2) };
-            var b = new Button { Content = text, Cursor = Cursors.Hand, Template = LinkTemplate };
+            var b = new Button { Content = text, Cursor = Cursors.Hand, Template = LinkTemplate, FocusVisualStyle = null };
             SetText(b, s);
             b.SetBinding(ForegroundProperty, new System.Windows.Data.Binding("Foreground") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Window), 1) });
             // A clicked link keeps the focus; only someone using the keyboard needs to see where it is.

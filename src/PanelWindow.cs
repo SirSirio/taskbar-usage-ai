@@ -82,6 +82,7 @@ namespace TaskbarUsage
             bottom = bottomY + Shadow - 8;
             ShowSettings(false);
             Show(); Activate(); Reposition();
+            Focus(); // not the link used last time
         }
 
         void Reposition()
@@ -236,7 +237,9 @@ namespace TaskbarUsage
             var b = new Button { Content = text, Cursor = Cursors.Hand, Template = LinkTemplate };
             SetText(b, s);
             b.SetBinding(ForegroundProperty, new System.Windows.Data.Binding("Foreground") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Window), 1) });
-            Action underline = () => text.TextDecorations = b.IsMouseOver || b.IsKeyboardFocused ? TextDecorations.Underline : null;
+            // A clicked link keeps the focus; only someone using the keyboard needs to see where it is.
+            Action underline = () => text.TextDecorations = b.IsMouseOver || (b.IsKeyboardFocused && InputManager.Current.MostRecentInputDevice is KeyboardDevice)
+                ? TextDecorations.Underline : null;
             b.MouseEnter += delegate { underline(); }; b.MouseLeave += delegate { underline(); };
             b.GotKeyboardFocus += delegate { underline(); }; b.LostKeyboardFocus += delegate { underline(); };
             b.Click += delegate { click(); };
